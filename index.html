@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steam Price Finder</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#171a21;color:#c7d5e0;
+ font-family:Arial,Tahoma,sans-serif;
+}
+header{
+ background:#171a21;padding:18px 5%;
+ border-bottom:1px solid #263747;
+ display:flex;align-items:center;justify-content:space-between;
+}
+.logo{font-size:25px;font-weight:bold;color:#fff}
+.logo span{color:#66c0f4}
+nav{background:#1b2838;padding:13px 5%;color:#66c0f4}
+nav span{margin-left:20px}
+.container{max-width:1100px;margin:25px auto;padding:0 15px}
+.hero{
+ background:linear-gradient(120deg,#1b2838,#203c54);
+ padding:28px;border-radius:8px;margin-bottom:22px;
+}
+h1{color:white;margin:0 0 10px;font-size:27px}
+.hero p{line-height:1.8;margin:0;color:#c7d5e0}
+.searchbox{
+ display:flex;gap:10px;margin-top:20px;flex-wrap:wrap
+}
+input{
+ background:#0e141b;border:1px solid #36536b;
+ color:white;padding:14px;border-radius:5px;
+ font-size:16px;min-width:0
+}
+#search{flex:1}
+button{
+ background:#1a9fff;color:white;border:0;
+ border-radius:5px;padding:13px 20px;
+ font-size:15px;font-weight:bold;cursor:pointer
+}
+button:active{opacity:.7}
+.section-title{
+ color:#fff;font-size:21px;margin:25px 0 15px
+}
+.grid{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+ gap:15px
+}
+.card{
+ background:#202b39;border-radius:6px;overflow:hidden;
+ border:1px solid #29394a
+}
+.card img{width:100%;height:125px;object-fit:cover;background:#111}
+.card-content{padding:13px}
+.card h3{font-size:16px;color:white;margin:0 0 12px}
+.price{color:#a4d007;font-size:18px;font-weight:bold}
+.card button{width:100%;margin-top:12px}
+.panel{
+ background:#202b39;padding:18px;border-radius:7px;
+ margin-top:25px;border:1px solid #30465a
+}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#budget{width:150px}
+.total{font-size:23px;color:#a4d007;font-weight:bold}
+.item{
+ display:flex;justify-content:space-between;align-items:center;
+ gap:10px;padding:12px 0;border-bottom:1px solid #354353
+}
+.item button{background:#b33a3a;padding:7px 12px}
+.small{color:#8fabbf;font-size:13px;line-height:1.7}
+#status{color:#66c0f4;margin-top:12px}
+footer{text-align:center;padding:30px;color:#71869a}
+</style>
+</head>
+<body>
+
+<header>
+ <div class="logo">STEAM <span>PRICE FINDER</span></div>
+ <div>🎮</div>
+</header>
+
+<nav>
+ <span>المتجر</span>
+ <span>البحث عن الألعاب</span>
+ <span>تجميعة الميزانية</span>
+</nav>
+
+<div class="container">
+
+<section class="hero">
+ <h1>اكتشف ألعابك بأفضل الأسعار 🎮</h1>
+ <p>ابحث عن ألعاب Steam واجمع أكبر عدد ممكن من الألعاب ضمن ميزانيتك.</p>
+ <div class="searchbox">
+  <input id="search" placeholder="ابحث عن لعبة...">
+  <button onclick="searchGames()">بحث</button>
+ </div>
+ <div id="status"></div>
+</section>
+
+<h2 class="section-title">نتائج البحث</h2>
+<div class="grid" id="results"></div>
+
+<section class="panel">
+ <h2 class="section-title">🎯 كوّن تجميعة ألعابك</h2>
+ <p class="small">حدد ميزانيتك وسنبحث عن مجموعة ألعاب لا تتجاوز المبلغ المحدد.</p>
+ <div class="row">
+  <input id="budget" type="number" min="1" value="50" placeholder="الميزانية">
+  <button onclick="makeCombo()">اختر لي كومبو</button>
+ </div>
+ <p id="comboStatus" class="small"></p>
+ <div id="combo"></div>
+</section>
+
+<section class="panel">
+ <h2 class="section-title">🛒 سلة ألعابك</h2>
+ <div id="cart"></div>
+ <p>الإجمالي: <span class="total" id="total">0.00 ر.س</span></p>
+ <button onclick="clearCart()" style="background:#b33a3a">إفراغ السلة</button>
+</section>
+
+</div>
+
+<footer>
+ Steam Price Finder — مشروع للبحث عن أفضل تجميعة ألعاب
+</footer>
+
+<script>
+let games=[];
+let cart=[];
+
+const money=n=>Number(n).toFixed(2)+' ر.س';
+
+async function searchGames(){
+ const q=document.getElementById('search').value.trim();
+ const status=document.getElementById('status');
+ const box=document.getElementById('results');
+
+ if(!q){status.textContent='اكتب اسم اللعبة أولاً';return}
+
+ status.textContent='جاري البحث عن الألعاب...';
+ box.innerHTML='';
+
+ try{
+  const url='https://store.steampowered.com/api/storesearch/?term='
+   +encodeURIComponent(q)+'&cc=sa&l=arabic';
+
+  const response=await fetch(url);
+  const data=await response.json();
+
+  games=(data.items||[]).map(g=>({
+   id:g.id,
+   name:g.name,
+   price:g.price?g.price.final/100:null,
+   image:g.tiny_image
+  }));
+
+  if(!games.length){
+   status.textContent='لم نجد نتائج. جرب اسماً آخر.';
+   return;
+  }
+
+  status.textContent='تم العثور على '+games.length+' لعبة';
+  renderGames();
+
+ }catch(e){
+  status.textContent='تعذر الاتصال بمتجر Steam. حاول مرة أخرى.';
+ }
+}
+
+function renderGames(){
+ const box=document.getElementById('results');
+ box.innerHTML='';
+
+ games.forEach(g=>{
+  const price=g.price===null?'السعر غير متوفر':money(g.price);
+  const card=document.createElement('div');
+  card.className='card';
+  card.innerHTML=`
+   <img src="${g.image}" alt="">
+   <div class="card-content">
+    <h3>${escapeHTML(g.name)}</h3>
+    <div class="price">${price}</div>
+    <button ${g.price===null?'disabled':''}>أضف إلى السلة</button>
+   </div>`;
+  card.querySelector('button').onclick=()=>addCart(g);
+  box.appendChild(card);
+ });
+}
+
+function escapeHTML(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+ '&':'&amp;','<':'&lt;','>':'&gt;',
+ '"':'&quot;',"'":'&#39;'
+ })[c]);
+}
+
+function addCart(g){
+ if(cart.some(x=>x.id===g.id))return;
+ cart.push(g);
+ renderCart();
+}
+
+function renderCart(){
+ const box=document.getElementById('cart');
+ box.innerHTML='';
+
+ cart.forEach(g=>{
+  const row=document.createElement('div');
+  row.className='item';
+  const name=document.createElement('span');
+  name.textContent=g.name+' — '+money(g.price);
+  const btn=document.createElement('button');
+  btn.textContent='حذف';
+  btn.onclick=()=>{
+   cart=cart.filter(x=>x.id!==g.id);
+   renderCart();
+  };
+  row.append(name,btn);
+  box.appendChild(row);
+ });
+
+ const total=cart.reduce((s,g)=>s+g.price,0);
+ document.getElementById('total').textContent=money(total);
+}
+
+function clearCart(){
+ cart=[];
+ renderCart();
+}
+
+function makeCombo(){
+ const budget=Number(document.getElementById('budget').value);
+ const status=document.getElementById('comboStatus');
+ const box=document.getElementById('combo');
+
+ box.innerHTML='';
+ if(!budget||budget<=0){
+  status.textContent='أدخل ميزانية صحيحة.';
+  return;
+ }
+
+ const available=games.filter(g=>g.price!==null&&g.price>0);
+ if(!available.length){
+  status.textContent='ابحث عن ألعاب أولاً.';
+  return;
+ }
+
+ let best=[];
+ let bestTotal=0;
+
+ // تجربة مجموعات عشوائية واختيار الأقرب للميزانية
+ for(let attempt=0;attempt<2500;attempt++){
+  const shuffled=[...available].sort(()=>Math.random()-.5);
+  let selected=[];
+  let total=0;
+
+  for(const game of shuffled){
+   if(total+game.price<=budget){
+    selected.push(game);
+    total+=game.price;
+   }
+  }
+
+  if(total>bestTotal){
+   best=selected;
+   bestTotal=total;
+  }
+ }
+
+ status.textContent=best.length
+  ?'وجدنا '+best.length+' ألعاب ضمن ميزانيتك!'
+  :'لم نجد مجموعة مناسبة لهذه الميزانية.';
+
+ best.forEach(g=>{
+  const row=document.createElement('div');
+  row.className='item';
+  row.textContent=g.name+' — '+money(g.price);
+  box.appendChild(row);
+ });
+
+ const total=document.createElement('p');
+ total.className='total';
+ total.textContent='الإجمالي: '+money(bestTotal);
+ box.appendChild(total);
+
+ const add=document.createElement('button');
+ add.textContent='إضافة التجميعة إلى السلة';
+ add.onclick=()=>{
+  best.forEach(g=>{
+   if(!cart.some(x=>x.id===g.id))cart.push(g);
+  });
+  renderCart();
+ };
+ box.appendChild(add);
+}
+</script>
+</body>
+</html>
