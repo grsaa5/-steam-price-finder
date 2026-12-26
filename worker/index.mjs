@@ -7,7 +7,24 @@ export default {
     const headers = {"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"};
     const json = (data,status=200) => Response.json(data,{status,headers});
     if(request.method !== "GET") return json({error:"Method not allowed"},405);
-    if(url.pathname === "/" || url.pathname === "/health") return json({service:"steam-price-api",version:"0.4.2"});
+    if(url.pathname === "/" || url.pathname === "/health") return json({service:"steam-price-api",version:"0.5.0"});
+    if(url.pathname === "/api/regions") return json({regions:["SA","US","UA","AR","TR","IN","BR","CN","JP","KZ","GB","DE","CA","AU","MX","PL","ID","PH","TH","VN"]});
+    if(url.pathname === "/api/compare") {
+      const id=url.searchParams.get("id")||"";
+      const regions=[...new Set((url.searchParams.get("regions")||"SA,US,UA,AR,TR,IN,BR").toUpperCase().split(",").map(x=>x.trim()))];
+      if(!/^[1-9][0-9]{0,9}$/.test(id)||regions.length>20||regions.some(x=>! /^[A-Z]{2}$/.test(x))) return json({error:"Invalid id or regions; maximum 20"},400);
+      const results=[];
+      for(let i=0;i<regions.length;i+=5) {
+        results.push(...await Promise.all(regions.slice(i,i+5).map(async region=>{
+          const target=new URL("/api/game",url);
+          target.search=new URLSearchParams({id,region}).toString();
+          const response=await this.fetch(new Request(target));
+          const data=await response.json();
+          return response.ok?{...data,status:data.free?"free":data.price?"priced":"price_unknown"}:{region,status:response.status===404?"unavailable_or_unknown":"upstream_error",error:data.error};
+        })));
+      }
+      return json({id:Number(id),results,method:"Independent Steam country requests; no currency conversion",coverage:"Requested countries only; purchase eligibility not verified"});
+    }
     if(url.pathname === "/api/combos") { const response=await search(url,json); if(!response.ok)return response; const data=await response.json(); const budget=Number(url.searchParams.get("max")); return json({...data,games:undefined,budget,combos:combos(data.games,budget),optimality:"bounded search; not guaranteed globally optimal"}); }
     if(url.pathname === "/api/search") return search(url,json);
     if(url.pathname === "/api/reviews") {
