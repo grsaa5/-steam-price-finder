@@ -7,7 +7,7 @@ export default {
     const headers = {"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"};
     const json = (data,status=200) => Response.json(data,{status,headers});
     if(request.method !== "GET") return json({error:"Method not allowed"},405);
-    if(url.pathname === "/" || url.pathname === "/health") return json({service:"steam-price-api",version:"0.5.0"});
+    if(url.pathname === "/" || url.pathname === "/health") return json({service:"steam-price-api",version:"0.6.0"});
     if(url.pathname === "/api/regions") return json({regions:["SA","US","UA","AR","TR","IN","BR","CN","JP","KZ","GB","DE","CA","AU","MX","PL","ID","PH","TH","VN"]});
     if(url.pathname === "/api/compare") {
       const id=url.searchParams.get("id")||"";
@@ -23,7 +23,22 @@ export default {
           return response.ok?{...data,status:data.free?"free":data.price?"priced":"price_unknown"}:{region,status:response.status===404?"unavailable_or_unknown":"upstream_error",error:data.error};
         })));
       }
-      return json({id:Number(id),results,method:"Independent Steam country requests; no currency conversion",coverage:"Requested countries only; purchase eligibility not verified"});
+      const display=(url.searchParams.get("currency")||"SAR").toUpperCase();
+      if(!/^[A-Z]{3}$/.test(display))return json({error:"Invalid display currency"},400);
+      let fx=null;
+      try {
+        const res=await fetch("https://open.er-api.com/v6/latest/"+display,{signal:AbortSignal.timeout(8000),cf:{cacheEverything:true,cacheTtlByStatus:{"200":3600,"400-599":0}}});
+        if(res.ok){const p=await res.json();if(p.result==="success"&&p.base_code===display)fx=p;}
+      }catch{}
+      for(const item of results){
+        const rate=item.price?.currency===display?1:fx?.rates?.[item.price?.currency];
+        item.convertedPrice=item.status==="free"?0:Number.isFinite(rate)&&rate>0&&Number.isSafeInteger(item.price?.final)?Math.round(item.price.final/rate)/100:null;
+      }
+      const ranked=results.filter(x=>x.convertedPrice!==null).sort((a,b)=>a.convertedPrice-b.convertedPrice);
+      const reference=results.find(x=>x.region===(url.searchParams.get("reference")||"SA").toUpperCase());
+      for(const item of results)item.savingsPercent=reference?.convertedPrice>0&&item.convertedPrice!==null?Math.round(10000*(1-item.convertedPrice/reference.convertedPrice))/100:null;
+      return json({id:Number(id),results,displayCurrency:display,ranking:ranked.map(x=>x.region),cheapest:ranked[0]?.region??null,exchangeRates:fx?{source:"ExchangeRate-API",updatedAt:fx.time_last_update_utc}:null,method:"Independent Steam country requests; approximate currency conversion",coverage:"Requested countries only; purchase eligibility not verified; excludes payment fees"});
+
     }
     if(url.pathname === "/api/combos") { const response=await search(url,json); if(!response.ok)return response; const data=await response.json(); const budget=Number(url.searchParams.get("max")); return json({...data,games:undefined,budget,combos:combos(data.games,budget),optimality:"bounded search; not guaranteed globally optimal"}); }
     if(url.pathname === "/api/search") return search(url,json);
