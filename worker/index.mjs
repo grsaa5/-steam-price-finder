@@ -7,9 +7,22 @@ export default {
     const headers = {"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"};
     const json = (data,status=200) => Response.json(data,{status,headers});
     if(request.method !== "GET") return json({error:"Method not allowed"},405);
-    if(url.pathname === "/" || url.pathname === "/health") return json({service:"steam-price-api",version:"0.3.0"});
+    if(url.pathname === "/" || url.pathname === "/health") return json({service:"steam-price-api",version:"0.4.0"});
     if(url.pathname === "/api/combos") { const response=await search(url,json); if(!response.ok)return response; const data=await response.json(); const budget=Number(url.searchParams.get("max")); return json({...data,games:undefined,budget,combos:combos(data.games,budget),optimality:"bounded search; not guaranteed globally optimal"}); }
     if(url.pathname === "/api/search") return search(url,json);
+    if(url.pathname === "/api/reviews") {
+      const id=url.searchParams.get("id")||"";
+      if(!/^[1-9][0-9]{0,9}$/.test(id)) return json({error:"Invalid id"},400);
+      try {
+        const r=await fetch("https://store.steampowered.com/appreviews/"+id+"?json=1&language=all&purchase_type=steam&filter=all&num_per_page=1",{signal:AbortSignal.timeout(10000),cf:{cacheEverything:true,cacheTtlByStatus:{"200":900,"400-599":0}}});
+        if(!r.ok) return json({error:"Steam reviews unavailable"},502);
+        const p=await r.json(), q=p.query_summary;
+        if(p.success!==1 || !q || !Number.isSafeInteger(q.total_reviews)||!Number.isSafeInteger(q.total_positive)||q.total_positive<0||q.total_positive>q.total_reviews) return json({error:"Invalid review data"},502);
+        const n=q.total_reviews,k=q.total_positive;
+        const score=n?Math.round(100*(k+10)/(n+20)):null;
+        return json({id:Number(id),score,positive:k,total:n,positivePercent:n?Math.round(100*k/n):null,method:"Bayesian adjusted positive review ratio: 100*(positive+10)/(total+20); neutral prior of 20 reviews",source:"Steam appreviews; Steam purchases; all languages",label:q.review_score_desc});
+      } catch {return json({error:"Steam reviews request failed"},502);}
+    }
     if(url.pathname !== "/api/game") return json({error:"Not found"},404);
     const id = url.searchParams.get("id") || "";
     const region = (url.searchParams.get("region") || "SA").toUpperCase();
