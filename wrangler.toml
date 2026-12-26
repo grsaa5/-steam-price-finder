@@ -2,3 +2,9 @@ name = "steam-price-api"
 main = "worker/index.mjs"
 compatibility_date = "2026-12-01"
 workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "steam-price-db"
+database_id = "146a3b91-da8a-474a-914c-eea93fd60129"
+migrations_dir = "migrations"
