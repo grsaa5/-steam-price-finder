@@ -1,13 +1,16 @@
+import {collect,catalog} from "./catalog.mjs";
 import {combos} from "./combo.mjs";
 import {search} from "./search.mjs";
 // Phase 1: regional Steam price probe. No API key required.
 export default {
-  async fetch(request) {
+  async scheduled(event,env,ctx) { ctx.waitUntil(collect(this,env)); },
+  async fetch(request,env) {
     const url = new URL(request.url);
     const headers = {"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"};
     const json = (data,status=200) => Response.json(data,{status,headers});
     if(request.method !== "GET") return json({error:"Method not allowed"},405);
-    if(url.pathname === "/" || url.pathname === "/health") return json({service:"steam-price-api",version:"0.8.0"});
+    if(url.pathname === "/" || url.pathname === "/health") return json({service:"steam-price-api",version:"0.9.0"});
+    if(["/api/catalog","/api/catalog/status","/api/history"].includes(url.pathname)) return catalog(url,env?.DB,json);
     if(url.pathname === "/api/budget") {
       const region=(url.searchParams.get("region")||"SA").toUpperCase(), display=(url.searchParams.get("currency")||"SAR").toUpperCase(), amount=Number(url.searchParams.get("budget")), minScore=Number(url.searchParams.get("minScore")||0), count=Number(url.searchParams.get("count")||5);
       const currencies={SA:"SAR",US:"USD",UA:"UAH",AR:"USD",TR:"USD",IN:"INR",BR:"BRL",GB:"GBP",DE:"EUR",JP:"JPY",CA:"CAD",AU:"AUD",AE:"AED",KW:"KWD",QA:"QAR",PL:"PLN",KR:"KRW",MX:"MXN",CN:"CNY",KZ:"KZT",ID:"IDR",PH:"PHP",TH:"THB",VN:"VND"};
