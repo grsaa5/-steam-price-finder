@@ -1,3 +1,4 @@
+import {search} from "./search.mjs";
 // Phase 1: regional Steam price probe. No API key required.
 export default {
   async fetch(request) {
@@ -5,7 +6,8 @@ export default {
     const headers = {"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"};
     const json = (data,status=200) => Response.json(data,{status,headers});
     if(request.method !== "GET") return json({error:"Method not allowed"},405);
-    if(url.pathname === "/" || url.pathname === "/health") return json({service:"steam-price-api",version:"0.1.0"});
+    if(url.pathname === "/" || url.pathname === "/health") return json({service:"steam-price-api",version:"0.2.0"});
+    if(url.pathname === "/api/search") return search(url,json);
     if(url.pathname !== "/api/game") return json({error:"Not found"},404);
     const id = url.searchParams.get("id") || "";
     const region = (url.searchParams.get("region") || "SA").toUpperCase();
