@@ -7,7 +7,7 @@ export default {
     const headers = {"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"};
     const json = (data,status=200) => Response.json(data,{status,headers});
     if(request.method !== "GET") return json({error:"Method not allowed"},405);
-    if(url.pathname === "/" || url.pathname === "/health") return json({service:"steam-price-api",version:"0.7.0"});
+    if(url.pathname === "/" || url.pathname === "/health") return json({service:"steam-price-api",version:"0.7.1"});
     if(url.pathname === "/api/budget") {
       const region=(url.searchParams.get("region")||"SA").toUpperCase(), display=(url.searchParams.get("currency")||"SAR").toUpperCase(), amount=Number(url.searchParams.get("budget")), minScore=Number(url.searchParams.get("minScore")||0), count=Number(url.searchParams.get("count")||5);
       const currencies={SA:"SAR",US:"USD",UA:"UAH",AR:"USD",TR:"USD",IN:"INR",BR:"BRL",GB:"GBP",DE:"EUR",JP:"JPY",CA:"CAD",AU:"AUD",AE:"AED",KW:"KWD",QA:"QAR",PL:"PLN",KR:"KRW",MX:"MXN",CN:"CNY",KZ:"KZT",ID:"IDR",PH:"PHP",TH:"THB",VN:"VND"};
@@ -20,12 +20,12 @@ export default {
       const target=new URL("/api/search",url);target.search=new URLSearchParams({region,max:String(budget),q:url.searchParams.get("q")||""});
       const response=await search(target,json);if(!response.ok)return response;
       const data=await response.json(), candidates=data.games.slice(0,24), evaluated=[];
-      for(let i=0;i<candidates.length;i+=6){evaluated.push(...await Promise.all(candidates.slice(i,i+6).map(async g=>{const u=new URL("/api/reviews",url);u.searchParams.set("id",g.id);const r=await this.fetch(new Request(u));const p=await r.json();return {...g,score:r.ok?p.score:null,reviews:r.ok?p.total:null,convertedPrice:g.price.final/100/rate};})));}
+      for(let i=0;i<candidates.length;i+=2){evaluated.push(...await Promise.all(candidates.slice(i,i+2).map(async g=>{const u=new URL("/api/reviews",url);u.searchParams.set("id",g.id);try{const r=await this.fetch(new Request(u));const p=await r.json();return {...g,score:r.ok?p.score:null,reviews:r.ok?p.total:null,reviewError:r.ok?null:p.error,upstreamStatus:p.upstreamStatus??null,convertedPrice:g.price.final/100/rate};}catch{return {...g,score:null,reviews:null,reviewError:"request exception",convertedPrice:g.price.final/100/rate};}})));}
       const eligible=evaluated.filter(g=>minScore===0||g.score!==null&&g.score>=minScore);
       let states=new Map([["0:0",{total:0,games:[],quality:0}]]);
       for(const g of eligible){const next=new Map(states);for(const state of states.values()){const total=state.total+g.price.final,n=state.games.length+1;if(total>budget||n>count)continue;const key=n+":"+total,quality=state.quality+(g.score??0);if(!next.has(key)||next.get(key).quality<quality)next.set(key,{total,games:[...state.games,g],quality});}states=next.size>3000?new Map([...next].sort((a,b)=>b[1].games.length-a[1].games.length||b[1].quality-a[1].quality||a[1].total-b[1].total).slice(0,3000)):next;}
       const recommendations=[...states.values()].filter(x=>x.games.length).sort((a,b)=>b.games.length-a.games.length||b.quality-a.quality||b.total-a.total).slice(0,10).map(x=>({...x,convertedTotal:x.total/100/rate,remaining:amount-x.total/100/rate}));
-      return json({region,localCurrency:local,displayCurrency:display,budget:amount,localBudgetMinor:budget,rate,coverage:"Featured categories only; up to 24 cheapest candidates evaluated; bounded optimization",evaluated:evaluated.length,reviewFailures:evaluated.filter(x=>x.score===null).length,recommendations});
+      return json({region,localCurrency:local,displayCurrency:display,budget:amount,localBudgetMinor:budget,rate,coverage:"Featured categories only; up to 24 cheapest candidates evaluated; bounded optimization",evaluated:evaluated.length,reviewFailures:evaluated.filter(x=>x.reviewError).length,unrated:evaluated.filter(x=>x.score===null&&!x.reviewError).length,eligibleCount:eligible.length,reviewDiagnostics:evaluated.filter(x=>x.reviewError).map(x=>({id:x.id,error:x.reviewError,status:x.upstreamStatus})),recommendations});
     }
     if(url.pathname === "/api/regions") return json({regions:["SA","US","UA","AR","TR","IN","BR","CN","JP","KZ","GB","DE","CA","AU","MX","PL","ID","PH","TH","VN"]});
     if(url.pathname === "/api/compare") {
