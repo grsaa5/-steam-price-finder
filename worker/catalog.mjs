@@ -12,10 +12,11 @@ export async function collect(worker,env){
  if(!response.ok)throw Error("Discovery failed");
  const data=await response.json();
  if(data.failures)throw Error("Discovery page failed");
- const games=data.games.slice(cursor.offset,cursor.offset+5);
+ const batchSize=10;
+ const games=data.games.slice(cursor.offset,cursor.offset+batchSize);
  for(const g of games){
  const r=await worker.fetch(new Request(base+"/api/game?"+new URLSearchParams({id:g.id,region})));
- if(!r.ok){if(r.status===404)continue;throw Error("Price fetch failed: "+r.status);}
+ if(!r.ok){if(r.status===404)continue;console.warn("Price fetch failed",g.id,region,r.status);throw Error("Price fetch failed: "+r.status);}
  const p=await r.json();if(p.type!=="game"||!p.price)continue;
  const now=new Date().toISOString(),v=p.price;
  await db.batch([
@@ -28,7 +29,7 @@ export async function collect(worker,env){
  const rr=await worker.fetch(new Request(base+"/api/reviews?id="+p.id));if(rr.ok){const q=await rr.json();await db.prepare("INSERT INTO reviews VALUES(?,?,?,?,?) ON CONFLICT(game_id) DO UPDATE SET score=excluded.score,total=excluded.total,positive=excluded.positive,observed_at=excluded.observed_at").bind(p.id,q.score,q.total,q.positive,now).run();}
  }
  }
- cursor.offset+=5;
+ cursor.offset+=batchSize;
  if(cursor.offset>=data.games.length){cursor.offset=0;cursor.region++;if(cursor.region>=regions.length){cursor.region=0;cursor.start+=50;if(cursor.start>=Math.min(data.total??100000,100000))cursor.start=0;}}
  await db.prepare("INSERT INTO collection_state VALUES('cursor',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify(cursor)).run();
 }
@@ -37,7 +38,7 @@ export async function catalog(url,db,json){
  try{
  if(url.pathname==="/api/catalog/status") await initialize(db);
  if(url.pathname==="/api/history"){const id=Number(url.searchParams.get("id")),region=(url.searchParams.get("region")||"SA").toUpperCase();if(!Number.isSafeInteger(id)||id<=0||!regions.includes(region))return json({error:"Invalid parameters"},400);const r=await db.prepare("SELECT * FROM price_history WHERE game_id=? AND region=? ORDER BY observed_at DESC LIMIT 365").bind(id,region).all();return json({id,region,history:r.results});}
- if(url.pathname==="/api/catalog/status"){const r=await db.prepare("SELECT (SELECT count(*) FROM games) games,(SELECT count(*) FROM prices) prices,(SELECT count(*) FROM price_history) history,(SELECT count(*) FROM reviews) reviews").first();return json(r);}
+ if(url.pathname==="/api/catalog/status"){const r=await db.prepare("SELECT (SELECT count(*) FROM games) games,(SELECT count(*) FROM prices) prices,(SELECT count(*) FROM price_history) history,(SELECT count(*) FROM reviews) reviews").first();const state=await db.prepare("SELECT value FROM collection_state WHERE key=\'cursor\'").first();return json({...r,cursor:state?JSON.parse(state.value):null});}
  const region=(url.searchParams.get("region")||"SA").toUpperCase(),max=Number(url.searchParams.get("max")||100000000),offset=Number(url.searchParams.get("offset")||0),q=(url.searchParams.get("q")||"").slice(0,100);
  if(!regions.includes(region)||!Number.isSafeInteger(max)||max<0||!Number.isSafeInteger(offset)||offset<0)return json({error:"Invalid parameters"},400);
  const r=await db.prepare("SELECT g.id,g.name,g.image,p.currency,p.final,p.initial,p.discount,p.observed_at,r.score,r.total FROM prices p JOIN games g ON g.id=p.game_id LEFT JOIN reviews r ON r.game_id=g.id WHERE p.region=? AND p.final<=? AND instr(lower(g.name),lower(?))>0 ORDER BY p.final,g.id LIMIT 100 OFFSET ?").bind(region,max,q,offset).all();return json({region,games:r.results,nextOffset:offset+100});
