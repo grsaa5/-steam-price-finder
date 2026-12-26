@@ -1,4 +1,4 @@
-const regions={SA:"SAR",US:"USD",GB:"GBP",DE:"EUR",JP:"JPY",CA:"CAD",AU:"AUD",BR:"BRL",AE:"AED",KW:"KWD",QA:"QAR",PL:"PLN",IN:"INR",KR:"KRW",MX:"MXN",TR:"USD"};
+const regions={SA:"SAR",US:"USD",GB:"GBP",DE:"EUR",JP:"JPY",CA:"CAD",AU:"AUD",BR:"BRL",AE:"AED",KW:"KWD",QA:"QAR",PL:"PLN",IN:"INR",KR:"KRW",MX:"MXN",TR:"USD",AR:"USD",UA:"UAH",CN:"CNY",KZ:"KZT",ID:"IDR",PH:"PHP",TH:"THB",VN:"VND"};
 export async function search(url,json){
  const region=(url.searchParams.get("region")||"SA").toUpperCase(), currency=regions[region];
  const max=Number(url.searchParams.get("max")), min=Number(url.searchParams.get("min")||0);
