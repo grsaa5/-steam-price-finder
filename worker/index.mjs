@@ -1,3 +1,4 @@
+import {combos} from "./combo.mjs";
 import {search} from "./search.mjs";
 // Phase 1: regional Steam price probe. No API key required.
 export default {
@@ -6,7 +7,8 @@ export default {
     const headers = {"Access-Control-Allow-Origin":"*","Cache-Control":"no-store"};
     const json = (data,status=200) => Response.json(data,{status,headers});
     if(request.method !== "GET") return json({error:"Method not allowed"},405);
-    if(url.pathname === "/" || url.pathname === "/health") return json({service:"steam-price-api",version:"0.2.0"});
+    if(url.pathname === "/" || url.pathname === "/health") return json({service:"steam-price-api",version:"0.3.0"});
+    if(url.pathname === "/api/combos") { const response=await search(url,json); if(!response.ok)return response; const data=await response.json(); const budget=Number(url.searchParams.get("max")); return json({...data,games:undefined,budget,combos:combos(data.games,budget),optimality:"bounded search; not guaranteed globally optimal"}); }
     if(url.pathname === "/api/search") return search(url,json);
     if(url.pathname !== "/api/game") return json({error:"Not found"},404);
     const id = url.searchParams.get("id") || "";
